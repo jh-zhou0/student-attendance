@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>晚自习签到</title>
+    <style>
+        :root {
+            --primary-color: #4a90e2;
+            --success-color: #2ecc71;
+            --warning-color: #f39c12;
+            --danger-color: #e74c3c;
+            --bg-color: #f0f2f5;
+            --card-bg: #ffffff;
+            --text-main: #2c3e50;
+            --text-sub: #7f8c8d;
+            --border-radius: 12px;
+            --shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: var(--bg-color); color: var(--text-main); padding-bottom: 90px; }
+
+        /* 顶部导航 */
+        header {
+            background: var(--card-bg);
+            padding: 15px 20px;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            box-shadow: var(--shadow);
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        h1 { font-size: 1.2rem; font-weight: 700; color: var(--primary-color); text-align: center; }
+        
+        .date-control {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 10px;
+        }
+        input[type="date"] {
+            padding: 8px 12px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            font-size: 1rem;
+            background: #fff;
+            color: var(--text-main);
+        }
+
+        /* 全局统计 - 四项展示 */
+        .stats-card {
+            margin: 15px;
+            background: var(--card-bg);
+            padding: 15px;
+            border-radius: var(--border-radius);
+            box-shadow: var(--shadow);
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 5px;
+            text-align: center;
+        }
+        .stat-item { display: flex; flex-direction: column; justify-content: center; }
+        .stat-item h3 { font-size: 1.4rem; margin-bottom: 2px; font-weight: 800; }
+        .stat-item p { font-size: 0.7rem; color: var(--text-sub); font-weight: 600; }
+        
+        .stat-total { color: var(--text-main); }
+        .stat-present { color: var(--success-color); } /* 实到 = 已到+迟到 */
+        .stat-late { color: var(--warning-color); }
+        .stat-absent { color: var(--danger-color); }
+
+        /* 分组容器 */
+        .group-section {
+            margin: 10px 15px;
+            background: var(--card-bg);
+            border-radius: var(--border-radius);
+            box-shadow: var(--shadow);
+            overflow: hidden;
+        }
+
+        /* 分组标题 */
+        .group-header {
+            padding: 12px 15px;
+            background: #fafafa;
+            border-bottom: 1px solid #eee;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+            user-select: none;
+        }
+        .group-header:active { background: #f0f0f0; }
+        .group-title {
+            font-weight: 700;
+            color: var(--text-main);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .group-stats {
+            font-size: 0.75rem;
+            color: var(--text-sub);
+            background: #eee;
+            padding: 2px 8px;
+            border-radius: 10px;
+        }
+        .toggle-icon {
+            font-size: 0.8rem;
+            color: #999;
+            transition: transform 0.3s;
+        }
+        .group-section.collapsed .toggle-icon { transform: rotate(-90deg); }
+        .group-section.collapsed .student-list-inner { display: none; }
+
+        /* 学生列表内部 */
+        .student-list-inner { padding: 5px 0; }
+
+        /* 学生卡片 */
+        .student-card {
+            padding: 12px 15px;
+            border-bottom: 1px solid #f5f5f5;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            border-left: 4px solid transparent;
+        }
+        .student-card:last-child { border-bottom: none; }
+        .student-card:active { background: #f9f9f9; }
+        /* 空座样式 */
+        .student-card.empty-seat {
+            opacity: 0.7;
+            background-color: #f9f9f9;
+        }
+        .student-card.present { border-left-color: var(--success-color); }
+        .student-card.late { border-left-color: var(--warning-color); background-color: #fffbf0; }
+        .student-card.absent { border-left-color: var(--danger-color); background-color: #fff5f5; }
+
+        .card-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .student-info { flex: 1; }
+        .student-name { font-size: 1rem; font-weight: 600; }
+        .student-class { font-size: 0.8rem; color: var(--text-sub); margin-left: 5px; }
+        .student-seat { font-size: 0.8rem; color: var(--text-sub); margin-left: 5px; }
+        /* 空座文字样式 */
+        .empty-seat .student-name, .empty-seat .student-class, .empty-seat .student-seat {
+            color: #999;
+            font-style: italic;
+        }
+        
+        .status-badge {
+            font-size: 0.75rem;
+            font-weight: bold;
+            padding: 3px 8px;
+            border-radius: 4px;
+            margin-right: 8px;
+            min-width: 45px;
+            text-align: center;
+        }
+        .present .status-badge { color: var(--success-color); background: #e8f8f0; }
+        .late .status-badge { color: var(--warning-color); background: #fef5e7; }
+        .absent .status-badge { color: var(--danger-color); background: #fdedec; }
+        /* 空座隐藏状态徽章和切换按钮 */
+        .empty-seat .status-badge, .empty-seat .toggle-group {
+            display: none;
+        }
+
+        .toggle-group { display: flex; gap: 4px; }
+        .toggle-btn {
+            width: 28px; height: 28px; border-radius: 50%; border: 2px solid #eee;
+            background: white; display: flex; align-items: center; justify-content: center;
+            font-size: 1rem; cursor: pointer; flex-shrink: 0;
+        }
+        .toggle-btn.active-present { border-color: var(--success-color); background: var(--success-color); color: white; }
+        .toggle-btn.active-late { border-color: var(--warning-color); background: var(--warning-color); color: white; }
+        .toggle-btn.active-absent { border-color: var(--danger-color); background: var(--danger-color); color: white; }
+
+        .reason-input-area { display: none; margin-top: 5px; animation: fadeIn 0.3s; }
+        .student-card.late .reason-input-area, .student-card.absent .reason-input-area { display: block; }
+        .reason-label { font-size: 0.7rem; font-weight: bold; margin-bottom: 3px; display: block; }
+        .late .reason-label { color: var(--warning-color); }
+        .absent .reason-label { color: var(--danger-color); }
+        
+        .reason-text {
+            width: 100%; padding: 6px 8px; border: 1px solid #ddd; border-radius: 6px;
+            font-size: 0.85rem; background: #fff; outline: none;
+        }
+        .late .reason-text { border-color: #f5cba7; }
+        .late .reason-text:focus { border-color: var(--warning-color); }
+        .absent .reason-text { border-color: #fadbd8; }
+        .absent .reason-text:focus { border-color: var(--danger-color); }
+
+        /* 修改按钮样式 */
+        .edit-btn {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            border: 2px solid #ddd;
+            background: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.8rem;
+            cursor: pointer;
+            flex-shrink: 0;
+            color: #666;
+            margin-left: 8px;
+        }
+        .edit-btn:active {
+            background: #f0f0f0;
+            border-color: var(--primary-color);
+            color: var(--primary-color);
+        }
+        .empty-seat .edit-btn {
+            border-color: #bbb;
+            color: #999;
+        }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* 底部操作栏 - 核心优化：适配不同手机，保证文字单行 */
+        .action-bar {
+            padding: 12px 10px; /* 减少左右内边距，增加按钮可用空间 */
+            display: flex; /* 改用flex布局，比grid更易控制单行 */
+            justify-content: space-between; /* 均匀分布按钮 */
+            gap: 8px; /* 按钮间最小间距 */
+            position: fixed; 
+            bottom: 0; 
+            left: 0; 
+            width: 100%; 
+            background: var(--card-bg);
+            box-shadow: 0 -2px 10px rgba(0,0,0,0.05); 
+            z-index: 100;
+        }
+        .btn {
+            border: none; 
+            padding: 12px 8px; /* 减少左右内边距，适配小屏 */
+            border-radius: 8px; 
+            font-size: clamp(0.75rem, 2vw, 0.9rem); /* 字体大小自适应屏幕宽度 */
+            font-weight: 600;
+            cursor: pointer; 
+            display: flex; 
+            align-items: center; 
+            justify-content: center; 
+            gap: 4px; /* 缩小图标和文字间距 */
+            flex: 1; /* 按钮等分宽度 */
+            white-space: nowrap; /* 强制文字单行 */
+            overflow: hidden; /* 防止溢出 */
+            text-overflow: ellipsis; /* 极端情况显示省略号（兜底） */
+            min-height: 44px; /* 保证点击区域大小（移动端交互规范） */
+        }
+        .btn:active { opacity: 0.7; }
+        .btn-primary { background: var(--primary-color); color: white; }
+        .btn-success { background: var(--success-color); color: white; }
+        .btn-danger { background: var(--danger-color); color: white; }
+        .btn-outline { background: transparent; border: 1px solid var(--primary-color); color: var(--primary-color); }
+        
+        /* 调整按钮内图标大小（可选，进一步优化） */
+        .btn::before {
+            font-size: 1em; /* 图标大小和文字一致 */
+        }
+        
+        #fileInput { display: none; }
+
+        /* 弹窗 & Toast */
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.5); display: none; justify-content: center; align-items: center;
+            z-index: 1000; padding: 20px;
+        }
+        .modal {
+            background: white; padding: 20px; border-radius: var(--border-radius);
+            width: 100%; max-width: 400px; max-height: 80vh; overflow-y: auto;
+        }
+        .modal h2 { margin-bottom: 15px; font-size: 1.2rem; }
+        .modal textarea {
+            width: 100%; height: 250px; padding: 10px; border: 1px solid #ddd;
+            border-radius: 8px; margin-bottom: 15px; font-family: monospace; resize: none; font-size: 0.9rem;
+        }
+        /* 编辑学生弹窗样式 */
+        .edit-modal .form-group {
+            margin-bottom: 15px;
+        }
+        .edit-modal label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: 600;
+            font-size: 0.9rem;
+        }
+        .edit-modal input {
+            width: 100%;
+            padding: 8px 10px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 1rem;
+        }
+        .modal-actions { display: flex; justify-content: flex-end; gap: 10px; }
+        .toast {
+            position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            background: rgba(0,0,0,0.8); color: white; padding: 12px 24px;
+            border-radius: 8px; font-size: 0.9rem; opacity: 0; transition: opacity 0.3s;
+            pointer-events: none; z-index: 2000;
+        }
+        .toast.show { opacity: 1; }
+        .empty-state { text-align: center; padding: 40px 20px; color: var(--text-sub); }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>📱 晚自习签到</h1>
+    <div class="date-control">
+        <label for="datePicker" style="font-size: 0.9rem; color: var(--text-sub);">📅 日期:</label>
+        <input type="date" id="datePicker">
+    </div>
+</header>
+
+<!-- 四项统计：应到 | 实到 | 迟到 | 缺勤 -->
+<div class="stats-card">
+    <div class="stat-item">
+        <h3 class="stat-total" id="statTotal">0</h3>
+        <p>应到</p>
+    </div>
+    <div class="stat-item">
+        <h3 class="stat-present" id="statPresent">0</h3>
+        <p>实到</p>
+    </div>
+    <div class="stat-item">
+        <h3 class="stat-late" id="statLate">0</h3>
+        <p>迟到</p>
+    </div>
+    <div class="stat-item">
+        <h3 class="stat-absent" id="statAbsent">0</h3>
+        <p>缺勤</p>
+    </div>
+</div>
+
+<div id="mainContainer">
+    <div class="empty-state">
+        <p>暂无学生名单</p>
+        <p style="font-size: 0.8rem; margin-top: 10px;">请点击下方“导入名单”上传 CSV 文件</p>
+        <p style="font-size: 0.7rem; color:#999; margin-top:5px">格式：班级，姓名，分组，座号</p>
+    </div>
+</div>
+
+<!-- 底部操作栏 - 移除导出异常按钮，改为三列 -->
+<div class="action-bar">
+    <button class="btn btn-outline" onclick="document.getElementById('fileInput').click()">📥 导入名单</button>
+    <button class="btn btn-primary" onclick="saveData()">💾 保存今日</button>
+    <button class="btn btn-success" onclick="generateReport()">📋 生成报告</button>
+</div>
+
+<input type="file" id="fileInput" accept=".csv" onchange="handleFileUpload(this)">
+
+<!-- 报告弹窗 -->
+<div class="modal-overlay" id="reportModal">
+    <div class="modal">
+        <h2>📢 出勤详细报告</h2>
+        <textarea id="reportText" readonly></textarea>
+        <div class="modal-actions">
+            <button class="btn btn-outline" onclick="closeModal('reportModal')">关闭</button>
+            <button class="btn btn-primary" onclick="copyReport()">复制内容</button>
+        </div>
+    </div>
+</div>
+
+<!-- 编辑学生弹窗 -->
+<div class="modal-overlay" id="editStudentModal">
+    <div class="modal edit-modal">
+        <h2>✏️ 编辑学生信息</h2>
+        <input type="hidden" id="editStudentId">
+        <div class="form-group">
+            <label for="editClassName">班级</label>
+            <input type="text" id="editClassName" placeholder="请输入班级">
+        </div>
+        <div class="form-group">
+            <label for="editStudentName">姓名</label>
+            <input type="text" id="editStudentName" placeholder="请输入姓名（空座填'空座'）">
+        </div>
+        <div class="form-group">
+            <label for="editStudentGroup">分组</label>
+            <input type="text" id="editStudentGroup" placeholder="请输入分组">
+        </div>
+        <div class="form-group">
+            <label for="editStudentSeat">座号</label>
+            <input type="text" id="editStudentSeat" placeholder="请输入座号（如无填'-'）">
+        </div>
+        <div class="modal-actions">
+            <button class="btn btn-outline" onclick="closeModal('editStudentModal')">取消</button>
+            <button class="btn btn-primary" onclick="saveEditedStudent()">保存修改</button>
+        </div>
+    </div>
+</div>
+
+<div id="toast" class="toast">操作成功</div>
+
+<script>
+    let students = []; 
+    let attendanceData = {}; 
+    let currentDate = new Date().toISOString().split('T')[0];
+    let collapseState = {}; 
+
+    document.addEventListener('DOMContentLoaded', () => {
+        document.getElementById('datePicker').value = currentDate;
+        loadData();
+        renderGroups();
+        updateStats();
+    });
+
+    document.getElementById('datePicker').addEventListener('change', (e) => {
+        currentDate = e.target.value;
+        renderGroups();
+        updateStats();
+    });
+
+    function handleFileUpload(input) {
+        const file = input.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            parseCSV(e.target.result);
+            showToast('名单导入成功！');
+            renderGroups();
+            updateStats();
+        };
+        reader.readAsText(file, 'UTF-8');
+        input.value = '';
+    }
+
+    function parseCSV(text) {
+        const lines = text.split(/\r\n|\n/);
+        students = [];
+        let idCounter = 1;
+        
+        lines.forEach((line, index) => {
+            if (!line.trim()) return;
+            
+            // 【关键修改】智能跳过表头
+            // 如果是第一行 (index === 0)，且包含"班级"或"姓名"关键字，则直接跳过，不存入数组
+            if (index === 0 && (line.includes('班级') || line.includes('姓名'))) {
+                console.log('检测到表头，已跳过:', line);
+                return;
+            }
+
+            const parts = line.split(',');
+            if (parts.length >= 2) {
+                const className = parts[0].trim() || '空座';
+                const name = parts[1].trim() || '空座';
+                const group = parts[2] ? parts[2].trim() : '未分组';
+                const seat = parts[3] ? parts[3].trim() : '-'; // 新增：第四列座号，默认显示'-'
+                students.push({
+                    id: idCounter++,
+                    className: className,
+                    name: name,
+                    group: group,
+                    seat: seat // 新增：保存座号
+                });
+            }
+        });
+        saveToLocal();
+    }
+
+    // 判断是否为空座
+    function isEmptySeat(student) {
+        return student.className === '空座' && student.name === '空座';
+    }
+
+    // 获取非空座学生列表
+    function getNonEmptyStudents() {
+        return students.filter(s => !isEmptySeat(s));
+    }
+
+    function renderGroups() {
+        const container = document.getElementById('mainContainer');
+        container.innerHTML = '';
+
+        if (students.length === 0) {
+            container.innerHTML = `<div class="empty-state"><p>暂无学生名单</p><p style="font-size:0.8rem;margin-top:10px">请导入 CSV</p></div>`;
+            return;
+        }
+
+        const groups = {};
+        students.forEach(s => {
+            if (!groups[s.group]) groups[s.group] = [];
+            groups[s.group].push(s);
+        });
+
+        const sortedGroupNames = Object.keys(groups).sort((a, b) => {
+            const numA = parseInt(a.match(/\d+/));
+            const numB = parseInt(b.match(/\d+/));
+            if (!isNaN(numA) && !isNaN(numB)) return numA - numB;
+            return a.localeCompare(b, 'zh-CN');
+        });
+
+        const todayRecord = attendanceData[currentDate] || {};
+
+        sortedGroupNames.forEach(groupName => {
+            const groupStudents = groups[groupName];
+            
+            // 组内统计（排除空座）
+            let gPresent = 0, gLate = 0, gAbsent = 0;
+            groupStudents.forEach(s => {
+                if (isEmptySeat(s)) return; // 空座不计入统计
+                const rec = todayRecord[s.id];
+                const status = rec ? rec.status : 'absent';
+                if (status === 'present') gPresent++;
+                else if (status === 'late') gLate++;
+                else gAbsent++;
+            });
+            // 组内总人数（排除空座）
+            const groupNonEmptyCount = groupStudents.filter(s => !isEmptySeat(s)).length;
+
+            const section = document.createElement('div');
+            section.className = `group-section ${collapseState[groupName] ? '' : 'collapsed'}`;
+            
+            const header = document.createElement('div');
+            header.className = 'group-header';
+            header.onclick = () => toggleGroup(groupName);
+            
+            const title = document.createElement('div');
+            title.className = 'group-title';
+            title.innerHTML = `
+                <span>${groupName}</span>
+                <span class="group-stats">
+                    应到${groupNonEmptyCount} | 实到${gPresent + gLate} | 迟到${gLate} | 缺勤${gAbsent}
+                </span>
+            `;
+            
+            const toggleIcon = document.createElement('div');
+            toggleIcon.className = 'toggle-icon';
+            toggleIcon.textContent = '▶';
+            
+            header.appendChild(title);
+            header.appendChild(toggleIcon);
+            section.appendChild(header);
+            
+            const listInner = document.createElement('div');
+            listInner.className = 'student-list-inner';
+            
+            groupStudents.forEach(student => {
+                const isEmpty = isEmptySeat(student);
+                const card = document.createElement('div');
+                const record = todayRecord[student.id] || { status: 'absent', reason: '' };
+                
+                card.className = `student-card ${isEmpty ? 'empty-seat' : record.status}`;
+                
+                // 构建学生卡片内容（包含座号展示）
+                card.innerHTML = `
+                    <div class="card-row">
+                        <div class="student-info">
+                            <span class="student-name">${student.name}</span>
+                            <span class="student-class">${student.className}</span>
+                            <span class="student-seat">${student.seat !== '-' ? `座号：${student.seat}` : ''}</span>
+                        </div>
+                        <div style="display: flex; align-items: center;">
+                            ${!isEmpty ? `<span class="status-badge">${record.status === 'present' ? '已到' : record.status === 'late' ? '迟到' : '缺勤'}</span>` : ''}
+                            <div class="toggle-group">
+                                <div class="toggle-btn ${record.status === 'present' ? 'active-present' : ''}" onclick="setAttendance(${student.id}, 'present')">✓</div>
+                                <div class="toggle-btn ${record.status === 'late' ? 'active-late' : ''}" onclick="setAttendance(${student.id}, 'late')">⚠️</div>
+                                <div class="toggle-btn ${record.status === 'absent' ? 'active-absent' : ''}" onclick="setAttendance(${student.id}, 'absent')">✗</div>
+                            </div>
+                            <div class="edit-btn" onclick="openEditStudentModal(${student.id})">✏️</div>
+                        </div>
+                    </div>
+                    ${!isEmpty ? `
+                        <div class="reason-input-area">
+                            <label class="reason-label">
+                                ${record.status === 'late' ? '迟到原因' : record.status === 'absent' ? '缺勤原因' : ''}
+                            </label>
+                            <input type="text" class="reason-text" value="${record.reason || ''}" 
+                                onblur="saveReason(${student.id}, this.value)" 
+                                placeholder="${record.status === 'late' ? '请输入迟到原因' : record.status === 'absent' ? '请输入缺勤原因' : ''}">
+                        </div>
+                    ` : ''}
+                `;
+                
+                listInner.appendChild(card);
+            });
+            
+            section.appendChild(listInner);
+            container.appendChild(section);
+        });
+    }
+
+    // 【核心新增】打开编辑学生弹窗时填充分组信息
+    function openEditStudentModal(studentId) {
+        const student = students.find(s => s.id === studentId);
+        if (!student) return;
+        
+        document.getElementById('editStudentId').value = student.id;
+        document.getElementById('editClassName').value = student.className;
+        document.getElementById('editStudentName').value = student.name;
+        document.getElementById('editStudentGroup').value = student.group; // 新增：填充分组
+        document.getElementById('editStudentSeat').value = student.seat;
+        
+        document.getElementById('editStudentModal').style.display = 'flex';
+    }
+
+    // 【核心修改】保存编辑学生信息 - 增加座号唯一性校验（含空座）
+    function saveEditedStudent() {
+        const id = parseInt(document.getElementById('editStudentId').value);
+        const className = document.getElementById('editClassName').value.trim();
+        const name = document.getElementById('editStudentName').value.trim();
+        const group = document.getElementById('editStudentGroup').value.trim(); // 新增：获取分组
+        const seat = document.getElementById('editStudentSeat').value.trim() || '-';
+        
+        const studentIndex = students.findIndex(s => s.id === id);
+        if (studentIndex === -1) return;
+
+        // 1. 座号唯一性校验：当前分组内所有学生（含空座）的座号不能重复（排除自己）
+        const duplicateSeat = students.some(s => 
+            s.id !== id &&                  // 排除当前编辑的学生
+            s.group === group &&            // 同一分组
+            s.seat.trim() === seat.trim() &&// 座号重复
+            seat.trim() !== '-'             // 排除无座号（-）的情况
+        );
+
+        if (duplicateSeat) {
+            showToast(`当前分组(${group})已存在座号【${seat}】，请修改！`);
+            return;
+        }
+
+        // 2. 校验通过，更新学生信息
+        students[studentIndex] = {
+            ...students[studentIndex],
+            className,
+            name,
+            group, // 新增：更新分组
+            seat
+        };
+
+        // 3. 保存并刷新
+        saveToLocal();
+        renderGroups();
+        updateStats();
+        closeModal('editStudentModal');
+        showToast('学生信息修改成功！');
+    }
+
+    function toggleGroup(groupName) {
+        collapseState[groupName] = !collapseState[groupName];
+        renderGroups();
+    }
+
+    function setAttendance(studentId, status) {
+        if (!attendanceData[currentDate]) attendanceData[currentDate] = {};
+        attendanceData[currentDate][studentId] = {
+            ...attendanceData[currentDate][studentId],
+            status
+        };
+        saveToLocal();
+        renderGroups();
+        updateStats();
+    }
+
+    function saveReason(studentId, reason) {
+        if (!attendanceData[currentDate]) return;
+        if (attendanceData[currentDate][studentId]) {
+            attendanceData[currentDate][studentId].reason = reason;
+            saveToLocal();
+        }
+    }
+
+    function updateStats() {
+        const nonEmptyStudents = getNonEmptyStudents();
+        const total = nonEmptyStudents.length;
+        const todayRecord = attendanceData[currentDate] || {};
+        
+        let present = 0, late = 0, absent = 0;
+        nonEmptyStudents.forEach(s => {
+            const status = todayRecord[s.id] ? todayRecord[s.id].status : 'absent';
+            if (status === 'present') present++;
+            else if (status === 'late') late++;
+            else absent++;
+        });
+        
+        document.getElementById('statTotal').textContent = total;
+        document.getElementById('statPresent').textContent = present + late; // 实到=已到+迟到
+        document.getElementById('statLate').textContent = late;
+        document.getElementById('statAbsent').textContent = absent;
+    }
+
+    // 【核心修改】生成报告 - 移除座号展示
+    function generateReport() {
+		const todayRecord = attendanceData[currentDate] || {};
+		let report = `📅 ${currentDate}晚自习出勤报告\n`;
+		
+		// 全局统计
+		const nonEmptyStudents = getNonEmptyStudents();
+		const total = nonEmptyStudents.length;
+		let present = 0, late = 0, absent = 0;
+		// 收集迟到/缺勤学生信息
+		const lateStudents = [];
+		const absentStudents = [];
+
+		nonEmptyStudents.forEach(s => {
+			const record = todayRecord[s.id] || { status: 'absent', reason: '' };
+			const status = record.status;
+			const reason = record.reason || '';
+
+			if (status === 'present') {
+				present++;
+			} else if (status === 'late') {
+				late++;
+				lateStudents.push({
+					className: s.className,
+					name: s.name,
+					reason: reason
+				});
+			} else {
+				absent++;
+				absentStudents.push({
+					className: s.className,
+					name: s.name,
+					reason: reason
+				});
+			}
+		});
+
+		// 拼接全局统计信息
+		report += `    - 应到人数：${total}\n`;
+		report += `    - 实到人数：${present + late}（已到${present} + 迟到${late}）\n`;
+		report += `    - 缺勤人数：${absent}\n\n`;
+
+		// 拼接迟到学生信息
+		report += `⚠️ 迟到学生：\n`;
+		if (lateStudents.length > 0) {
+			lateStudents.forEach(student => {
+				report += `    - ${student.className}  ${student.name}（${student.reason || '无'}）\n`;
+			});
+		} else {
+			report += `    - 无\n`;
+		}
+		report += `\n`;
+
+		// 拼接缺勤学生信息
+		report += `❌ 缺勤学生：\n`;
+		if (absentStudents.length > 0) {
+			absentStudents.forEach(student => {
+				report += `    - ${student.className}  ${student.name}（${student.reason || '无'}）\n`;
+			});
+		} else {
+			report += `    - 无\n`;
+		}
+
+		// 填充到弹窗并展示
+		document.getElementById('reportText').value = report;
+		document.getElementById('reportModal').style.display = 'flex';
+	}
+
+    function copyReport() {
+        const textarea = document.getElementById('reportText');
+        textarea.select();
+        document.execCommand('copy');
+        showToast('报告内容已复制！');
+    }
+
+    function saveData() {
+        saveToLocal();
+        showToast('今日数据保存成功！');
+    }
+
+    function saveToLocal() {
+        localStorage.setItem('students', JSON.stringify(students));
+        localStorage.setItem('attendanceData', JSON.stringify(attendanceData));
+    }
+
+    function loadData() {
+        const savedStudents = localStorage.getItem('students');
+        const savedAttendance = localStorage.getItem('attendanceData');
+        if (savedStudents) students = JSON.parse(savedStudents);
+        if (savedAttendance) attendanceData = JSON.parse(savedAttendance);
+    }
+
+    function closeModal(modalId) {
+        document.getElementById(modalId).style.display = 'none';
+    }
+
+    function showToast(message) {
+        const toast = document.getElementById('toast');
+        toast.textContent = message;
+        toast.classList.add('show');
+        setTimeout(() => toast.classList.remove('show'), 2000);
+    }
+</script>
+</body>
+</html>
